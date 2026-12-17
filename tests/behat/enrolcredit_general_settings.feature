@@ -3,8 +3,8 @@ Feature: Credit enrolment general settings
 
   Background:
     Given the following "custom profile fields" exist:
-      | datatype | shortname | name    | visible |
-      | text     | credit    | Credit  | 0       |
+      | datatype | shortname | name    | visible | locked |
+      | text     | credit    | Credit  | 0       | 1      |
     And the following "course" exist:
       | fullname | shortname | category |
       | Test     | C1        | 0        |

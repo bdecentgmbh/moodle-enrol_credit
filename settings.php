@@ -27,14 +27,22 @@ defined('MOODLE_INTERNAL') || die();
 if ($ADMIN->fulltree) {
     require_once($CFG->dirroot . '/enrol/credit/lib.php');
 
-    // General settings.
-    $settings->add(new admin_setting_heading(
-        'enrol_credit_settings',
-        '',
-        get_string('pluginname_desc', 'enrol_credit')
-    ));
+    // General settings. Warn when a configured field can be changed by users.
+    $description = get_string('pluginname_desc', 'enrol_credit');
+    if ($problems = enrol_credit_plugin::get_configured_field_problems()) {
+        $description .= $OUTPUT->notification(
+            get_string('fieldproblems', 'enrol_credit') . html_writer::alist(array_values($problems)),
+            \core\output\notification::NOTIFY_ERROR,
+            false
+        );
+    }
+    $settings->add(new admin_setting_heading('enrol_credit_settings', '', $description));
 
-    $fieldnames = enrol_credit_plugin::get_profile_field_names();
+    // Only fields that users cannot change can be chosen; a configured field that does not qualify (any more)
+    // stays listed with its problems, so that saving the page does not silently change it.
+    $configured = array_map('intval', explode(',', (string) get_config('enrol_credit', 'instancefields')));
+    $configured[] = (int) get_config('enrol_credit', 'credit_field');
+    $fieldnames = enrol_credit_plugin::get_profile_field_names(true, $configured);
 
     $settings->add(new admin_setting_configselect(
         'enrol_credit/credit_field',

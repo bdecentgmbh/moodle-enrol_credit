@@ -50,6 +50,7 @@ final class lib_test extends \advanced_testcase {
             'datatype' => 'text',
             'shortname' => 'credit',
             'name' => 'Credit',
+            'locked' => 1,
         ]);
         set_config('credit_field', $field->id, 'enrol_credit');
         return $field;
@@ -507,10 +508,10 @@ final class lib_test extends \advanced_testcase {
         $this->enable_plugin();
         $default = $this->setup_credit_field();
         $allowed = $this->getDataGenerator()->create_custom_profile_field([
-            'datatype' => 'text', 'shortname' => 'allowed', 'name' => 'Allowed',
+            'datatype' => 'text', 'shortname' => 'allowed', 'name' => 'Allowed', 'locked' => 1,
         ]);
         $notallowed = $this->getDataGenerator()->create_custom_profile_field([
-            'datatype' => 'text', 'shortname' => 'notallowed', 'name' => 'Not allowed',
+            'datatype' => 'text', 'shortname' => 'notallowed', 'name' => 'Not allowed', 'locked' => 1,
         ]);
 
         // Nothing allowed: only the site default.
@@ -550,5 +551,96 @@ final class lib_test extends \advanced_testcase {
         $user = $this->getDataGenerator()->create_user();
         $this->assertFalse(enrol_credit_plugin::add_credits($user->id, 10, 999999));
         $this->assertEquals(0, enrol_credit_plugin::get_user_credits($user->id, 999999));
+    }
+
+    /**
+     * Credits are neither read from nor written to profile fields that users can change.
+     *
+     * @return void
+     */
+    public function test_unsafe_fields_are_not_used(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        $this->enable_plugin();
+        $field = $this->setup_credit_field();
+        [$course, $instance, $plugin] = $this->create_course_with_instance(20);
+
+        $user = $this->getDataGenerator()->create_user();
+        enrol_credit_plugin::add_credits($user->id, 100);
+        $this->setUser($user);
+        $this->assertTrue(enrol_credit_plugin::is_usable_field());
+        $this->assertTrue($plugin->can_self_enrol($instance));
+        $this->assertEmpty(enrol_credit_plugin::get_configured_field_problems());
+
+        $cases = [
+            'locked' => 0,
+            'signup' => 1,
+            'forceunique' => 1,
+            'datatype' => 'textarea',
+        ];
+        foreach ($cases as $setting => $value) {
+            $original = $DB->get_field('user_info_field', $setting, ['id' => $field->id]);
+            $DB->set_field('user_info_field', $setting, $value, ['id' => $field->id]);
+
+            $this->assertFalse(enrol_credit_plugin::is_usable_field(), $setting);
+            $this->assertEquals(0, enrol_credit_plugin::get_user_credits($user->id), $setting);
+            $this->assertFalse(enrol_credit_plugin::add_credits($user->id, 5), $setting);
+            $this->assertFalse(enrol_credit_plugin::deduct_credits($user->id, 5), $setting);
+            $this->assertEquals(get_string('fieldnotusable', 'enrol_credit'), $plugin->can_self_enrol($instance), $setting);
+            $this->assertFalse($plugin->enrol_self($instance, $user), $setting);
+            $this->assertArrayHasKey($field->id, enrol_credit_plugin::get_configured_field_problems(), $setting);
+            $this->assertArrayNotHasKey($field->id, enrol_credit_plugin::get_profile_field_names(true), $setting);
+
+            $DB->set_field('user_info_field', $setting, $original, ['id' => $field->id]);
+        }
+
+        // Nothing was changed while the field could not be used.
+        $this->assertEquals(100, enrol_credit_plugin::get_user_credits($user->id));
+        $this->assertFalse(is_enrolled(context_course::instance($course->id), $user));
+    }
+
+    /**
+     * Fields users can change cannot be allowed per instance.
+     *
+     * @return void
+     */
+    public function test_unsafe_fields_not_allowed_per_instance(): void {
+        $this->resetAfterTest();
+        $this->enable_plugin();
+        $this->setup_credit_field();
+        $editable = $this->getDataGenerator()->create_custom_profile_field([
+            'datatype' => 'text', 'shortname' => 'editable', 'name' => 'Editable',
+        ]);
+        set_config('instancefields', $editable->id, 'enrol_credit');
+
+        $this->assertEmpty(enrol_credit_plugin::get_allowed_instance_fields());
+        $this->assertEquals([0], array_keys(enrol_credit_plugin::get_instance_field_options()));
+        $this->assertArrayHasKey($editable->id, enrol_credit_plugin::get_configured_field_problems());
+    }
+
+    /**
+     * The security check reports fields users can change.
+     *
+     * @return void
+     */
+    public function test_security_check(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        $this->enable_plugin();
+        $field = $this->setup_credit_field();
+
+        $check = new \enrol_credit\check\credit_fields();
+        $this->assertEquals(\core\check\result::OK, $check->get_result()->get_status());
+
+        $DB->set_field('user_info_field', 'locked', 0, ['id' => $field->id]);
+        $this->assertEquals(\core\check\result::CRITICAL, $check->get_result()->get_status());
+
+        set_config('credit_field', 0, 'enrol_credit');
+        $this->assertEquals(\core\check\result::WARNING, $check->get_result()->get_status());
+
+        $checks = array_map(fn($c) => get_class($c), \core\check\manager::get_security_checks());
+        $this->assertContains(\enrol_credit\check\credit_fields::class, $checks);
     }
 }

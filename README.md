@@ -25,8 +25,9 @@ Setup
 -----
 
 1. Create a custom user profile field of the type "Text input" for the credits. Make it locked
-   ("Is this field locked?": Yes) and do not show it on the signup page, so that users cannot
-   change their own balance.
+   ("Is this field locked?": Yes), do not show it on the signup page and do not make it unique,
+   so that users cannot change their own balance. The plugin does not use fields that do not meet
+   this (see Reports > Security checks).
 2. In *Site administration > Plugins > Enrolments > Course credit enrolment*, choose this field
    in "Profile field mapping".
 3. Optional: to keep separate balances (for example per product or customer), create more such

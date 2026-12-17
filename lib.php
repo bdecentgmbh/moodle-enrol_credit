@@ -333,6 +333,10 @@ class enrol_credit_plugin extends enrol_plugin {
             }
         }
 
+        if (!self::is_usable_field(self::get_instance_fieldid($instance))) {
+            return get_string('fieldnotusable', 'enrol_credit');
+        }
+
         $usercredits = self::get_user_credits($USER->id, self::get_instance_fieldid($instance));
         if ($usercredits < $instance->customint7) {
             return get_string('insufficient_credits', 'enrol_credit', [
@@ -1137,18 +1141,103 @@ class enrol_credit_plugin extends enrol_plugin {
     }
 
     /**
-     * Names of all user profile fields, keyed by id.
+     * Why a profile field cannot hold credits safely.
      *
+     * Credits must live in a text field that users cannot set themselves: it must be locked (users can edit
+     * unlocked fields on their profile) and not on the signup page (the signup form and the core_auth_signup_user
+     * web service save signup fields even when they are locked). A unique field cannot hold the same balance
+     * for two users.
+     *
+     * @param stdClass|false|null $field user_info_field record
+     * @return string[] problems, empty if the field can be used
+     */
+    public static function get_field_problems($field): array {
+        if (!$field) {
+            return [get_string('fieldproblem_missing', 'enrol_credit')];
+        }
+        $problems = [];
+        if ($field->datatype !== 'text') {
+            $problems[] = get_string('fieldproblem_datatype', 'enrol_credit');
+        }
+        if (empty($field->locked)) {
+            $problems[] = get_string('fieldproblem_notlocked', 'enrol_credit');
+        }
+        if (!empty($field->signup)) {
+            $problems[] = get_string('fieldproblem_signup', 'enrol_credit');
+        }
+        if (!empty($field->forceunique)) {
+            $problems[] = get_string('fieldproblem_unique', 'enrol_credit');
+        }
+        return $problems;
+    }
+
+    /**
+     * Load a profile field with the settings that decide whether it can hold credits.
+     *
+     * @param int $fieldid
+     * @return stdClass|false
+     */
+    protected static function get_field(int $fieldid) {
+        global $DB;
+        if ($fieldid <= 0) {
+            return false;
+        }
+        return $DB->get_record('user_info_field', ['id' => $fieldid], 'id, name, shortname, datatype, locked, signup, forceunique');
+    }
+
+    /**
+     * Whether a profile field can hold credits (see get_field_problems()).
+     *
+     * @param int $fieldid profile field id, 0 for the site-wide field
+     * @return bool
+     */
+    public static function is_usable_field(int $fieldid = 0): bool {
+        $fieldid = self::get_credit_fieldid($fieldid);
+        return $fieldid > 0 && !self::get_field_problems(self::get_field($fieldid));
+    }
+
+    /**
+     * The profile field to read or change credits in, if it can hold credits safely.
+     *
+     * @param int $fieldid profile field id, 0 for the site-wide field
+     * @return int field id, 0 if none is configured or the field cannot be used
+     */
+    protected static function get_usable_fieldid(int $fieldid = 0): int {
+        $fieldid = self::get_credit_fieldid($fieldid);
+        return self::is_usable_field($fieldid) ? $fieldid : 0;
+    }
+
+    /**
+     * Names of the user profile fields, keyed by id.
+     *
+     * @param bool $usableonly only fields that can hold credits; others are listed with their problems
+     * @param int[] $keep fields to list (with their problems) even if they cannot hold credits
      * @return string[]
      */
-    public static function get_profile_field_names(): array {
+    public static function get_profile_field_names(bool $usableonly = false, array $keep = []): array {
         global $DB;
 
         $names = [];
-        $fields = $DB->get_records('user_info_field', null, 'sortorder ASC, id ASC', 'id, name, shortname');
+        $fields = $DB->get_records(
+            'user_info_field',
+            null,
+            'sortorder ASC, id ASC',
+            'id, name, shortname, datatype, locked, signup, forceunique'
+        );
         foreach ($fields as $field) {
-            $names[$field->id] = format_string($field->name, true, ['context' => context_system::instance()]) .
+            $name = format_string($field->name, true, ['context' => context_system::instance()]) .
                 ' (' . s($field->shortname) . ')';
+            $problems = self::get_field_problems($field);
+            if ($problems) {
+                if ($usableonly && !in_array($field->id, $keep)) {
+                    continue;
+                }
+                $name = get_string('fieldnotusable_option', 'enrol_credit', [
+                    'name' => $name,
+                    'problems' => implode(', ', $problems),
+                ]);
+            }
+            $names[$field->id] = $name;
         }
         return $names;
     }
@@ -1157,14 +1246,15 @@ class enrol_credit_plugin extends enrol_plugin {
      * Profile fields an instance or an availability condition may use instead of the site-wide field.
      *
      * Only the fields the administrator allowed in "Profile fields per instance" can be chosen, because
-     * teachers who configure an instance must not be able to point it at a field users can edit themselves.
+     * teachers who configure an instance must not be able to point it at a field users can edit themselves,
+     * and only fields that can hold credits safely.
      *
      * @return string[] field names keyed by id
      */
     public static function get_allowed_instance_fields(): array {
         $allowed = array_filter(array_map('intval', explode(',', (string) get_config('enrol_credit', 'instancefields'))));
         $default = self::get_credit_fieldid();
-        $names = self::get_profile_field_names();
+        $names = self::get_profile_field_names(true);
         $options = [];
         foreach ($allowed as $fieldid) {
             if ($fieldid != $default && isset($names[$fieldid])) {
@@ -1193,6 +1283,27 @@ class enrol_credit_plugin extends enrol_plugin {
     }
 
     /**
+     * Configured credit fields that cannot hold credits safely, for warnings to the administrator.
+     *
+     * @return string[] problem descriptions keyed by field id (or 0 when no field is configured)
+     */
+    public static function get_configured_field_problems(): array {
+        $result = [];
+        $fieldids = array_filter(array_map('intval', explode(',', (string) get_config('enrol_credit', 'instancefields'))));
+        if ($default = self::get_credit_fieldid()) {
+            array_unshift($fieldids, $default);
+        }
+        foreach (array_unique($fieldids) as $fieldid) {
+            $field = self::get_field($fieldid);
+            if ($problems = self::get_field_problems($field)) {
+                $name = $field ? format_string($field->name) . ' (' . s($field->shortname) . ')' : '#' . $fieldid;
+                $result[$fieldid] = $name . ': ' . implode(', ', $problems);
+            }
+        }
+        return $result;
+    }
+
+    /**
      * Get number of credits available to user.
      *
      * @param int $userid
@@ -1203,7 +1314,7 @@ class enrol_credit_plugin extends enrol_plugin {
     public static function get_user_credits($userid, int $fieldid = 0) {
         global $DB;
 
-        if (!$fieldid = self::get_credit_fieldid($fieldid)) {
+        if (!$fieldid = self::get_usable_fieldid($fieldid)) {
             return 0;
         }
 
@@ -1270,7 +1381,7 @@ class enrol_credit_plugin extends enrol_plugin {
             return true;
         }
 
-        if (!$field = self::get_credit_fieldid($fieldid)) {
+        if (!$field = self::get_usable_fieldid($fieldid)) {
             return false;
         }
 
@@ -1301,8 +1412,7 @@ class enrol_credit_plugin extends enrol_plugin {
             throw new coding_exception('The amount of credits to add must not be negative.');
         }
 
-        $field = self::get_credit_fieldid($fieldid);
-        if (!$field || !$DB->record_exists('user_info_field', ['id' => $field])) {
+        if (!$field = self::get_usable_fieldid($fieldid)) {
             return false;
         }
 
@@ -1330,4 +1440,13 @@ class enrol_credit_plugin extends enrol_plugin {
             $lock->release();
         }
     }
+}
+
+/**
+ * Security check: the profile fields that hold credits cannot be changed by users.
+ *
+ * @return \core\check\check[]
+ */
+function enrol_credit_security_checks(): array {
+    return [new \enrol_credit\check\credit_fields()];
 }

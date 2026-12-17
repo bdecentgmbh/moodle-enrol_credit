@@ -24,7 +24,7 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-$plugin->version   = 2026121700; // The current plugin version (Date: YYYYMMDDXX).
+$plugin->version   = 2026121701; // The current plugin version (Date: YYYYMMDDXX).
 $plugin->requires  = 2025041400; // Requires this Moodle version (5.0).
 $plugin->supported = [500, 503]; // Supports Moodle 5.0 to 5.3.
 $plugin->component = 'enrol_credit'; // Full name of the plugin (used for diagnostics).

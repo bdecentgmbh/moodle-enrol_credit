@@ -25,6 +25,12 @@
 $string['canntenrol'] = 'Enrolment is disabled or inactive';
 $string['canntenrolearly'] = 'You cannot enrol yet; enrolment starts on {$a}.';
 $string['canntenrollate'] = 'You cannot enrol any more, since enrolment ended on {$a}.';
+$string['check_creditfields_details'] = '<p>Course credits are stored in custom user profile fields. Users must not be able to change these fields themselves, otherwise they can give themselves credits. A credits field must be a "Text input" field that is locked ("Is this field locked?": Yes), not shown on the signup page ("Display on signup page?": No) and not unique. Fields that do not meet this are not used: users cannot enrol or pay with them until they are fixed in Site administration > Users > User profile fields.</p>';
+$string['check_creditfields_disabled'] = 'Course credit enrolment is disabled.';
+$string['check_creditfields_name'] = 'Course credit profile fields';
+$string['check_creditfields_notset'] = 'No profile field is set in "Profile field mapping" of Course credit enrolment.';
+$string['check_creditfields_ok'] = 'Users cannot change the profile fields that hold their course credits.';
+$string['check_creditfields_problems'] = 'Course credit profile fields that users could change are not used:';
 $string['checkout'] = '{$a->credit_cost} course credits will be deducted from your balance of {$a->user_credits}.';
 $string['cohortnonmemberinfo'] = 'Only members of cohort \'{$a}\' can enrol.';
 $string['cohortonly'] = 'Only cohort members';
@@ -77,13 +83,21 @@ $string['expirymessageenrollerbody'] = 'Enrolment in the course \'{$a->course}\'
 
 To extend their enrolment, go to {$a->extendurl}';
 $string['expirymessageenrollersubject'] = 'Enrolment expiry notification';
+$string['fieldnotusable'] = 'Enrolment with course credits is not available because the credits are not set up correctly on this site. Please contact the site administrator.';
+$string['fieldnotusable_option'] = '{$a->name} - not usable: {$a->problems}';
+$string['fieldproblem_datatype'] = 'not a text input field';
+$string['fieldproblem_missing'] = 'the field does not exist';
+$string['fieldproblem_notlocked'] = 'not locked, users can edit it';
+$string['fieldproblem_signup'] = 'shown on the signup page, users can set it when they sign up';
+$string['fieldproblem_unique'] = 'unique values required';
+$string['fieldproblems'] = 'These profile fields are not used for course credits until they are fixed in Site administration > Users > User profile fields:';
 $string['groupkey'] = 'Use group enrolment keys';
 $string['groupkey_desc'] = 'Use group enrolment keys by default.';
 $string['groupkey_help'] = 'In addition to restricting access to the course to only those who know the key, use of group enrolment keys means users are automatically added to groups when they enrol in the course.
 
 Note: An enrolment key for the course must be specified in the enrolment settings as well as group enrolment keys in the group settings.';
 $string['instancefields'] = 'Profile fields per instance';
-$string['instancefields_desc'] = 'Profile fields that teachers may choose in a course credit enrolment instance (and in a "Course credit payment" restriction) instead of the "Profile field mapping" above, for example to keep separate credit balances per product or customer. Only allow fields that users cannot edit themselves: a text field that is locked and not shown on the signup page. If none is selected, every instance uses the "Profile field mapping".';
+$string['instancefields_desc'] = 'Profile fields that teachers may choose in a course credit enrolment instance (and in a "Course credit payment" restriction) instead of the "Profile field mapping" above, for example to keep separate credit balances per product or customer. Only fields that users cannot change themselves can be chosen: text input fields that are locked, not shown on the signup page and not unique. If none is selected, every instance uses the "Profile field mapping".';
 $string['insufficient_credits'] = 'You have insufficient course credits to enroll. {$a->credit_cost} credits are required, your balance is {$a->user_credits}.';
 $string['keyholder'] = 'You should have received this enrolment key from:';
 $string['longtimenosee'] = 'Unenrol inactive after';
@@ -102,7 +116,7 @@ $string['privacy:metadata'] = 'The Course Credit enrolment plugin does not store
 $string['profile_field_instance'] = 'Credits profile field';
 $string['profile_field_instance_help'] = 'The user profile field whose credits are deducted when users enrol with this instance. "Site default" uses the "Profile field mapping" of the plugin settings. The administrator chooses which other fields are available in "Profile fields per instance".';
 $string['profile_field_map'] = 'Profile field mapping';
-$string['profile_field_map_help'] = 'Select the profile field that stores course credits on user profiles. Instances use this field unless another field is chosen for them (see "Profile fields per instance").';
+$string['profile_field_map_help'] = 'Select the profile field that stores course credits on user profiles. Only text input fields that are locked, not shown on the signup page and not unique can be chosen, so that users cannot change their own credits. Instances use this field unless another field is chosen for them (see "Profile fields per instance").';
 $string['profile_field_missing'] = 'Deleted profile field (id {$a})';
 $string['profile_field_sitedefault'] = 'Site default: {$a}';
 $string['purchase'] = 'Purchase';

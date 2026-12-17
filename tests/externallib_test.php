@@ -49,6 +49,7 @@ final class externallib_test extends \advanced_testcase {
             'datatype' => 'text',
             'shortname' => 'credit',
             'name' => 'Credit',
+            'locked' => 1,
         ]);
         set_config('credit_field', $field->id, 'enrol_credit');
     }
@@ -284,10 +285,10 @@ final class externallib_test extends \advanced_testcase {
         $this->setAdminUser();
 
         $allowed = $this->getDataGenerator()->create_custom_profile_field([
-            'datatype' => 'text', 'shortname' => 'allowedcredit', 'name' => 'Allowed credit',
+            'datatype' => 'text', 'shortname' => 'allowedcredit', 'name' => 'Allowed credit', 'locked' => 1,
         ]);
         $this->getDataGenerator()->create_custom_profile_field([
-            'datatype' => 'text', 'shortname' => 'other', 'name' => 'Other',
+            'datatype' => 'text', 'shortname' => 'other', 'name' => 'Other', 'locked' => 1,
         ]);
         set_config('instancefields', $allowed->id, 'enrol_credit');
 
@@ -303,5 +304,23 @@ final class externallib_test extends \advanced_testcase {
         enrol_credit_external::credit_users([
             ['userid' => $user->id, 'credit' => 4, 'quantity' => 1, 'attribute' => 'other'],
         ]);
+    }
+
+    /**
+     * Credits are not added to a field that users can change.
+     *
+     * @return void
+     */
+    public function test_credit_users_unsafe_field(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        $this->setup_plugin();
+        $this->setAdminUser();
+        $DB->set_field('user_info_field', 'locked', 0, ['id' => get_config('enrol_credit', 'credit_field')]);
+
+        $user = $this->getDataGenerator()->create_user();
+        $this->expectException(\moodle_exception::class);
+        enrol_credit_external::credit_users([['userid' => $user->id, 'credit' => 4, 'quantity' => 1]]);
     }
 }

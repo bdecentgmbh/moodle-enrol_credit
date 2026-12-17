@@ -293,6 +293,9 @@ class enrol_credit_external extends external_api {
                         ' is not used for course credits.');
                 }
             }
+            if (!enrol_credit_plugin::is_usable_field($fieldid)) {
+                throw new moodle_exception('fieldnotusable', 'enrol_credit');
+            }
             // Ensure the target user exists and is neither deleted nor the guest user.
             $user = core_user::get_user($coursecredit['userid'], '*', MUST_EXIST);
             core_user::require_active_user($user);
