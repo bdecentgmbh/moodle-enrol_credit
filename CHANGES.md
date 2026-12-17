@@ -25,6 +25,7 @@
 - Fixed: `cli/sync.php` synchronised the self enrolment plugin instead of this one.
 - Fixed: the `enrol_credit_enrol_user` web service.
 - PHP 8.4: nullable parameter types; external functions use `core_external`.
+- German translation.
 - PHPUnit tests, Behat features and CI for Moodle 5.0 to 5.3.
 
 ## 1.2 (2025042600)
