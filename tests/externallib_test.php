@@ -272,4 +272,36 @@ final class externallib_test extends \advanced_testcase {
         $this->assertFalse($plugin->enrol_self($instance, $user));
         $this->assertFalse(is_enrolled(\context_course::instance($course->id), $user));
     }
+
+    /**
+     * Credits can be added to one of the profile fields allowed per instance, but not to any other field.
+     *
+     * @return void
+     */
+    public function test_credit_users_attribute(): void {
+        $this->resetAfterTest();
+        $this->setup_plugin();
+        $this->setAdminUser();
+
+        $allowed = $this->getDataGenerator()->create_custom_profile_field([
+            'datatype' => 'text', 'shortname' => 'allowedcredit', 'name' => 'Allowed credit',
+        ]);
+        $this->getDataGenerator()->create_custom_profile_field([
+            'datatype' => 'text', 'shortname' => 'other', 'name' => 'Other',
+        ]);
+        set_config('instancefields', $allowed->id, 'enrol_credit');
+
+        $user = $this->getDataGenerator()->create_user();
+        enrol_credit_external::credit_users([
+            ['userid' => $user->id, 'credit' => 4, 'quantity' => 2, 'attribute' => 'allowedcredit'],
+            ['userid' => $user->id, 'credit' => 1, 'quantity' => 1, 'attribute' => 'credit'],
+        ]);
+        $this->assertEquals(8, enrol_credit_plugin::get_user_credits($user->id, $allowed->id));
+        $this->assertEquals(1, enrol_credit_plugin::get_user_credits($user->id));
+
+        $this->expectException(\invalid_parameter_exception::class);
+        enrol_credit_external::credit_users([
+            ['userid' => $user->id, 'credit' => 4, 'quantity' => 1, 'attribute' => 'other'],
+        ]);
+    }
 }

@@ -30,7 +30,7 @@ Feature: Credit enrolment management
     And I navigate to "Plugins > Enrolments > Manage enrol plugins" in site administration
     And I click on "Enable" "link" in the "Course credit enrolment" "table_row"
     And I navigate to "Plugins > Enrolments > Course credit enrolment" in site administration
-    And I set the field "Profile field mapping" to "Credit"
+    And I set the field "Profile field mapping" to "Credit (credit)"
     And I set the field "Allow existing enrolments" to "Yes"
     And I press "Save changes"
     And I log out

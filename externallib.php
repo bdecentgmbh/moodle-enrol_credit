@@ -245,6 +245,13 @@ class enrol_credit_external extends external_api {
                             'userid' => new external_value(PARAM_INT, 'The user that is going to be given new course credits'),
                             'credit' => new external_value(PARAM_INT, 'The amount of credit to be added'),
                             'quantity' => new external_value(PARAM_INT, 'The quantity of credits to be added'),
+                            'attribute' => new external_value(
+                                PARAM_ALPHANUMEXT,
+                                'Shortname of the profile field to credit: the "Profile field mapping" or one of the ' .
+                                '"Profile fields per instance". Empty for the "Profile field mapping".',
+                                VALUE_DEFAULT,
+                                ''
+                            ),
                         ]
                     )
                 ),
@@ -260,7 +267,7 @@ class enrol_credit_external extends external_api {
      * @since Moodle 2.2
      */
     public static function credit_users($coursecredits) {
-        global $CFG;
+        global $CFG, $DB;
 
         require_once($CFG->dirroot . '/enrol/credit/lib.php');
 
@@ -276,11 +283,25 @@ class enrol_credit_external extends external_api {
             if ($coursecredit['credit'] < 0 || $coursecredit['quantity'] < 1) {
                 throw new invalid_parameter_exception('Credit must not be negative and quantity must be at least 1.');
             }
+            $fieldid = 0;
+            if ($coursecredit['attribute'] !== '') {
+                $fieldid = (int) $DB->get_field('user_info_field', 'id', ['shortname' => $coursecredit['attribute']]);
+                $allowed = array_keys(enrol_credit_plugin::get_allowed_instance_fields());
+                $allowed[] = enrol_credit_plugin::get_credit_fieldid();
+                if (!$fieldid || !in_array($fieldid, $allowed)) {
+                    throw new invalid_parameter_exception('The profile field ' . $coursecredit['attribute'] .
+                        ' is not used for course credits.');
+                }
+            }
             // Ensure the target user exists and is neither deleted nor the guest user.
             $user = core_user::get_user($coursecredit['userid'], '*', MUST_EXIST);
             core_user::require_active_user($user);
 
-            enrol_credit_plugin::add_credits($coursecredit['userid'], $coursecredit['credit'] * $coursecredit['quantity']);
+            enrol_credit_plugin::add_credits(
+                $coursecredit['userid'],
+                $coursecredit['credit'] * $coursecredit['quantity'],
+                $fieldid
+            );
         }
         $result = [];
         $result['status'] = true;

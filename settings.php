@@ -25,8 +25,6 @@
 defined('MOODLE_INTERNAL') || die();
 
 if ($ADMIN->fulltree) {
-    global $DB;
-
     require_once($CFG->dirroot . '/enrol/credit/lib.php');
 
     // General settings.
@@ -36,17 +34,22 @@ if ($ADMIN->fulltree) {
         get_string('pluginname_desc', 'enrol_credit')
     ));
 
-    $menu = $DB->get_records_menu('user_info_field', null, 'id ASC', 'id, name');
-    $menu[0] = get_string('not_set', 'enrol_credit');
-
-    ksort($menu);
+    $fieldnames = enrol_credit_plugin::get_profile_field_names();
 
     $settings->add(new admin_setting_configselect(
         'enrol_credit/credit_field',
         get_string('profile_field_map', 'enrol_credit'),
         get_string('profile_field_map_help', 'enrol_credit'),
-        null,
-        $menu
+        0,
+        [0 => get_string('not_set', 'enrol_credit')] + $fieldnames
+    ));
+
+    $settings->add(new admin_setting_configmultiselect(
+        'enrol_credit/instancefields',
+        get_string('instancefields', 'enrol_credit'),
+        get_string('instancefields_desc', 'enrol_credit'),
+        [],
+        $fieldnames
     ));
 
     // Note: let's reuse the ext sync constants and strings here, internally it is very similar,

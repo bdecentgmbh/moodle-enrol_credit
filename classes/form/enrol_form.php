@@ -72,10 +72,14 @@ class enrol_form extends \moodleform {
         $heading = $plugin->get_instance_name($instance);
         $mform->addElement('header', 'creditheader', $heading);
 
+        $usercredits = \enrol_credit_plugin::get_user_credits(
+            $USER->id,
+            \enrol_credit_plugin::get_instance_fieldid($instance)
+        );
         $mform->addElement('html', get_string(
             'checkout',
             'enrol_credit',
-            ['credit_cost' => $instance->customint7, 'user_credits' => \enrol_credit_plugin::get_user_credits($USER->id)]
+            ['credit_cost' => $instance->customint7, 'user_credits' => $usercredits]
         ));
 
         $this->add_action_buttons(false, get_string('purchase', 'enrol_credit'));

@@ -195,7 +195,7 @@ class enrol_credit_plugin extends enrol_plugin {
                 return true;
             }
 
-            if (!self::deduct_credits_locked($user->id, $amount)) {
+            if (!self::deduct_credits_locked($user->id, $amount, self::get_instance_fieldid($instance))) {
                 // The balance changed since it was checked (e.g. a concurrent enrolment
                 // in another course spent the credits) - do not enrol without payment.
                 return false;
@@ -246,7 +246,7 @@ class enrol_credit_plugin extends enrol_plugin {
                     if (!$this->enrol_self($instance, $USER, $data)) {
                         \core\notification::error(get_string('insufficient_credits', 'enrol_credit', [
                             'credit_cost' => $instance->customint7,
-                            'user_credits' => self::get_user_credits($USER->id),
+                            'user_credits' => self::get_user_credits($USER->id, self::get_instance_fieldid($instance)),
                         ]));
                     }
                 }
@@ -333,10 +333,11 @@ class enrol_credit_plugin extends enrol_plugin {
             }
         }
 
-        if (self::get_user_credits($USER->id) < $instance->customint7) {
+        $usercredits = self::get_user_credits($USER->id, self::get_instance_fieldid($instance));
+        if ($usercredits < $instance->customint7) {
             return get_string('insufficient_credits', 'enrol_credit', [
                 'credit_cost' => $instance->customint7,
-                'user_credits' => self::get_user_credits($USER->id)]);
+                'user_credits' => $usercredits]);
         }
 
         return true;
@@ -362,7 +363,7 @@ class enrol_credit_plugin extends enrol_plugin {
         $instanceinfo->name = $this->get_instance_name($instance);
         $instanceinfo->status = $this->can_self_enrol($instance);
         $instanceinfo->cost = $instance->customint7 != null ? (int) $instance->customint7 : 0;
-        $instanceinfo->usercredits = self::get_user_credits($USER->id);
+        $instanceinfo->usercredits = self::get_user_credits($USER->id, self::get_instance_fieldid($instance));
 
         return $instanceinfo;
     }
@@ -405,6 +406,7 @@ class enrol_credit_plugin extends enrol_plugin {
         $fields['customint4']      = $this->get_config('sendcoursewelcomemessage');
         $fields['customint5']      = 0;
         $fields['customint6']      = $this->get_config('newenrols');
+        $fields['customint1']      = 0;
 
         return $fields;
     }
@@ -608,6 +610,10 @@ class enrol_credit_plugin extends enrol_plugin {
                     $data->customint5 = -1;
                 }
             }
+            if (!empty($data->customint1) && !$step->get_task()->is_samesite()) {
+                // Profile field ids differ between sites: use the site-wide credit field.
+                $data->customint1 = 0;
+            }
             $instanceid = $this->add_instance($course, (array)$data);
         }
         $step->set_mapping('enrol', $oldid, $instanceid);
@@ -791,6 +797,17 @@ class enrol_credit_plugin extends enrol_plugin {
         $mform->setType('customint7', PARAM_INT);
         $mform->addHelpButton('customint7', 'credit_cost', 'enrol_credit');
 
+        $currentfield = (int) ($instance->customint1 ?? 0);
+        $fieldoptions = self::get_instance_field_options($currentfield);
+        if (count($fieldoptions) > 1) {
+            $mform->addElement('select', 'customint1', get_string('profile_field_instance', 'enrol_credit'), $fieldoptions);
+            $mform->addHelpButton('customint1', 'profile_field_instance', 'enrol_credit');
+        } else {
+            $mform->addElement('hidden', 'customint1');
+            $mform->setType('customint1', PARAM_INT);
+            $mform->setConstant('customint1', 0);
+        }
+
         $options = $this->get_status_options();
         $mform->addElement('select', 'status', get_string('status', 'enrol_credit'), $options);
         $mform->addHelpButton('status', 'status', 'enrol_credit');
@@ -938,7 +955,9 @@ class enrol_credit_plugin extends enrol_plugin {
         $validroles = array_keys($this->extend_assignable_roles($context, $instance->roleid));
         $validexpirynotify = array_keys($this->get_expirynotify_options());
         $validlongtimenosee = array_keys($this->get_longtimenosee_options());
+        $validfields = array_keys(self::get_instance_field_options((int) ($instance->customint1 ?? 0)));
         $tovalidate = [
+            'customint1' => $validfields,
             'enrolstartdate' => PARAM_INT,
             'enrolenddate' => PARAM_INT,
             'name' => PARAM_TEXT,
@@ -1092,16 +1111,99 @@ class enrol_credit_plugin extends enrol_plugin {
     }
 
     /**
+     * Resolve the profile field that holds the credits.
+     *
+     * @param int $fieldid profile field id chosen for an instance or condition, 0 for the site-wide field
+     * @return int profile field id, 0 if none is configured
+     */
+    public static function get_credit_fieldid(int $fieldid = 0): int {
+        if ($fieldid > 0) {
+            return $fieldid;
+        }
+        return (int) get_config('enrol_credit', 'credit_field');
+    }
+
+    /**
+     * Profile field that holds the credits spent on the given enrolment instance.
+     *
+     * customint1 stores the field chosen for the instance; 0 (or empty) means the site-wide
+     * "Profile field mapping" setting.
+     *
+     * @param stdClass $instance enrolment instance
+     * @return int profile field id, 0 if none is configured
+     */
+    public static function get_instance_fieldid(stdClass $instance): int {
+        return self::get_credit_fieldid((int) ($instance->customint1 ?? 0));
+    }
+
+    /**
+     * Names of all user profile fields, keyed by id.
+     *
+     * @return string[]
+     */
+    public static function get_profile_field_names(): array {
+        global $DB;
+
+        $names = [];
+        $fields = $DB->get_records('user_info_field', null, 'sortorder ASC, id ASC', 'id, name, shortname');
+        foreach ($fields as $field) {
+            $names[$field->id] = format_string($field->name, true, ['context' => context_system::instance()]) .
+                ' (' . s($field->shortname) . ')';
+        }
+        return $names;
+    }
+
+    /**
+     * Profile fields an instance or an availability condition may use instead of the site-wide field.
+     *
+     * Only the fields the administrator allowed in "Profile fields per instance" can be chosen, because
+     * teachers who configure an instance must not be able to point it at a field users can edit themselves.
+     *
+     * @return string[] field names keyed by id
+     */
+    public static function get_allowed_instance_fields(): array {
+        $allowed = array_filter(array_map('intval', explode(',', (string) get_config('enrol_credit', 'instancefields'))));
+        $default = self::get_credit_fieldid();
+        $names = self::get_profile_field_names();
+        $options = [];
+        foreach ($allowed as $fieldid) {
+            if ($fieldid != $default && isset($names[$fieldid])) {
+                $options[$fieldid] = $names[$fieldid];
+            }
+        }
+        return $options;
+    }
+
+    /**
+     * Options of the profile field selector of an instance or availability condition.
+     *
+     * @param int $current field currently stored (kept selectable even if it is no longer allowed)
+     * @return string[] field names keyed by id, 0 for the site-wide field
+     */
+    public static function get_instance_field_options(int $current = 0): array {
+        $names = self::get_profile_field_names();
+        $default = self::get_credit_fieldid();
+        $defaultname = $names[$default] ?? get_string('not_set', 'enrol_credit');
+        $options = [0 => get_string('profile_field_sitedefault', 'enrol_credit', $defaultname)];
+        $options += self::get_allowed_instance_fields();
+        if ($current > 0 && !isset($options[$current])) {
+            $options[$current] = $names[$current] ?? get_string('profile_field_missing', 'enrol_credit', $current);
+        }
+        return $options;
+    }
+
+    /**
      * Get number of credits available to user.
      *
      * @param int $userid
+     * @param int $fieldid profile field holding the credits, 0 for the site-wide field
      * @return int
      * @throws dml_exception
      */
-    public static function get_user_credits($userid) {
+    public static function get_user_credits($userid, int $fieldid = 0) {
         global $DB;
 
-        if (!$fieldid = get_config('enrol_credit', 'credit_field')) {
+        if (!$fieldid = self::get_credit_fieldid($fieldid)) {
             return 0;
         }
 
@@ -1129,11 +1231,12 @@ class enrol_credit_plugin extends enrol_plugin {
      *
      * @param int $userid
      * @param int $amount
+     * @param int $fieldid profile field holding the credits, 0 for the site-wide field
      * @return bool true if the credits were deducted, false if the user cannot afford it
      * @throws coding_exception
      * @throws dml_exception
      */
-    public static function deduct_credits($userid, int $amount) {
+    public static function deduct_credits($userid, int $amount, int $fieldid = 0) {
         if ($amount < 0) {
             throw new coding_exception('The amount of credits to deduct must not be negative.');
         }
@@ -1145,7 +1248,7 @@ class enrol_credit_plugin extends enrol_plugin {
             return false;
         }
         try {
-            return self::deduct_credits_locked($userid, $amount);
+            return self::deduct_credits_locked($userid, $amount, $fieldid);
         } finally {
             $lock->release();
         }
@@ -1156,18 +1259,18 @@ class enrol_credit_plugin extends enrol_plugin {
      *
      * @param int $userid
      * @param int $amount non-negative amount to deduct
+     * @param int $fieldid profile field holding the credits, 0 for the site-wide field
      * @return bool true if the credits were deducted, false if the user cannot afford it
      * @throws dml_exception
      */
-    protected static function deduct_credits_locked($userid, int $amount) {
+    protected static function deduct_credits_locked($userid, int $amount, int $fieldid = 0) {
         global $DB;
 
         if ($amount == 0) {
             return true;
         }
 
-        $field = get_config('enrol_credit', 'credit_field');
-        if (!$field) {
+        if (!$field = self::get_credit_fieldid($fieldid)) {
             return false;
         }
 
@@ -1186,19 +1289,20 @@ class enrol_credit_plugin extends enrol_plugin {
      *
      * @param int $userid
      * @param int $credits
+     * @param int $fieldid profile field holding the credits, 0 for the site-wide field
      * @return bool true if the credits were added
      * @throws coding_exception
      * @throws dml_exception
      */
-    public static function add_credits($userid, $credits) {
+    public static function add_credits($userid, $credits, int $fieldid = 0) {
         global $DB;
 
         if ($credits < 0) {
             throw new coding_exception('The amount of credits to add must not be negative.');
         }
 
-        $field = get_config('enrol_credit', 'credit_field');
-        if (!$field) {
+        $field = self::get_credit_fieldid($fieldid);
+        if (!$field || !$DB->record_exists('user_info_field', ['id' => $field])) {
             return false;
         }
 

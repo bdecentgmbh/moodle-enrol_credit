@@ -452,4 +452,103 @@ final class lib_test extends \advanced_testcase {
         $plugin->sync($trace, null);
         $plugin->sync($trace, $SITE->id);
     }
+
+    /**
+     * An instance can spend the credits of another profile field than the site-wide one.
+     *
+     * @return void
+     */
+    public function test_instance_profile_field(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        $this->enable_plugin();
+        $this->setup_credit_field();
+        $other = $this->getDataGenerator()->create_custom_profile_field([
+            'datatype' => 'text',
+            'shortname' => 'othercredit',
+            'name' => 'Other credit',
+            'locked' => 1,
+        ]);
+        set_config('instancefields', $other->id, 'enrol_credit');
+
+        [$course, $instance, $plugin] = $this->create_course_with_instance(20);
+        $DB->set_field('enrol', 'customint1', $other->id, ['id' => $instance->id]);
+        $instance = $DB->get_record('enrol', ['id' => $instance->id], '*', MUST_EXIST);
+        $this->assertEquals($other->id, enrol_credit_plugin::get_instance_fieldid($instance));
+
+        $user = $this->getDataGenerator()->create_user();
+        enrol_credit_plugin::add_credits($user->id, 100);
+        $this->setUser($user);
+
+        // The site-wide balance does not count for this instance.
+        $this->assertNotTrue($plugin->can_self_enrol($instance));
+        $this->assertFalse($plugin->enrol_self($instance, $user));
+        $this->assertFalse(is_enrolled(context_course::instance($course->id), $user));
+
+        enrol_credit_plugin::add_credits($user->id, 30, $other->id);
+        $this->assertEquals(30, enrol_credit_plugin::get_user_credits($user->id, $other->id));
+        $this->assertTrue($plugin->can_self_enrol($instance));
+        $this->assertTrue($plugin->enrol_self($instance, $user));
+
+        $this->assertTrue(is_enrolled(context_course::instance($course->id), $user));
+        $this->assertEquals(10, enrol_credit_plugin::get_user_credits($user->id, $other->id));
+        $this->assertEquals(100, enrol_credit_plugin::get_user_credits($user->id));
+        $this->assertEquals(10, $plugin->get_enrol_info($instance)->usercredits);
+    }
+
+    /**
+     * Only the site-wide field and the fields the administrator allowed can be chosen for an instance.
+     *
+     * @return void
+     */
+    public function test_instance_field_options(): void {
+        $this->resetAfterTest();
+        $this->enable_plugin();
+        $default = $this->setup_credit_field();
+        $allowed = $this->getDataGenerator()->create_custom_profile_field([
+            'datatype' => 'text', 'shortname' => 'allowed', 'name' => 'Allowed',
+        ]);
+        $notallowed = $this->getDataGenerator()->create_custom_profile_field([
+            'datatype' => 'text', 'shortname' => 'notallowed', 'name' => 'Not allowed',
+        ]);
+
+        // Nothing allowed: only the site default.
+        $this->assertEquals([0], array_keys(enrol_credit_plugin::get_instance_field_options()));
+
+        // The site default is not listed twice.
+        set_config('instancefields', $allowed->id . ',' . $default->id, 'enrol_credit');
+        $this->assertEquals([0, $allowed->id], array_keys(enrol_credit_plugin::get_instance_field_options()));
+
+        // A field that is stored on an instance stays selectable.
+        $this->assertEquals(
+            [0, $allowed->id, $notallowed->id],
+            array_keys(enrol_credit_plugin::get_instance_field_options($notallowed->id))
+        );
+
+        // The edit form validation refuses fields that were not allowed.
+        [$course, $instance, $plugin] = $this->create_course_with_instance(10);
+        $data = (array) $instance;
+        $data['expirynotify'] = 0;
+        $data['customint1'] = $allowed->id;
+        $context = context_course::instance($course->id);
+        $this->assertArrayNotHasKey('customint1', $plugin->edit_instance_validation($data, [], $instance, $context));
+        $data['customint1'] = $notallowed->id;
+        $this->assertArrayHasKey('customint1', $plugin->edit_instance_validation($data, [], $instance, $context));
+    }
+
+    /**
+     * Credits cannot be added to a profile field that does not exist.
+     *
+     * @return void
+     */
+    public function test_add_credits_missing_field(): void {
+        $this->resetAfterTest();
+        $this->enable_plugin();
+        $this->setup_credit_field();
+
+        $user = $this->getDataGenerator()->create_user();
+        $this->assertFalse(enrol_credit_plugin::add_credits($user->id, 10, 999999));
+        $this->assertEquals(0, enrol_credit_plugin::get_user_credits($user->id, 999999));
+    }
 }

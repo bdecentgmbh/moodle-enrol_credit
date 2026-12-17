@@ -82,6 +82,8 @@ $string['groupkey_desc'] = 'Use group enrolment keys by default.';
 $string['groupkey_help'] = 'In addition to restricting access to the course to only those who know the key, use of group enrolment keys means users are automatically added to groups when they enrol in the course.
 
 Note: An enrolment key for the course must be specified in the enrolment settings as well as group enrolment keys in the group settings.';
+$string['instancefields'] = 'Profile fields per instance';
+$string['instancefields_desc'] = 'Profile fields that teachers may choose in a course credit enrolment instance (and in a "Course credit payment" restriction) instead of the "Profile field mapping" above, for example to keep separate credit balances per product or customer. Only allow fields that users cannot edit themselves: a text field that is locked and not shown on the signup page. If none is selected, every instance uses the "Profile field mapping".';
 $string['insufficient_credits'] = 'You have insufficient course credits to enroll. {$a->credit_cost} credits are required, your balance is {$a->user_credits}.';
 $string['keyholder'] = 'You should have received this enrolment key from:';
 $string['longtimenosee'] = 'Unenrol inactive after';
@@ -97,8 +99,12 @@ $string['not_set'] = 'Not set';
 $string['pluginname'] = 'Course credit enrolment';
 $string['pluginname_desc'] = '';
 $string['privacy:metadata'] = 'The Course Credit enrolment plugin does not store any personal data of its own. Credit balances are stored in a site-defined custom user profile field and enrolments in the core enrolment tables, both of which are managed and exported by Moodle core.';
+$string['profile_field_instance'] = 'Credits profile field';
+$string['profile_field_instance_help'] = 'The user profile field whose credits are deducted when users enrol with this instance. "Site default" uses the "Profile field mapping" of the plugin settings. The administrator chooses which other fields are available in "Profile fields per instance".';
 $string['profile_field_map'] = 'Profile field mapping';
-$string['profile_field_map_help'] = 'Select the profile field that stores course credits on user profiles.';
+$string['profile_field_map_help'] = 'Select the profile field that stores course credits on user profiles. Instances use this field unless another field is chosen for them (see "Profile fields per instance").';
+$string['profile_field_missing'] = 'Deleted profile field (id {$a})';
+$string['profile_field_sitedefault'] = 'Site default: {$a}';
 $string['purchase'] = 'Purchase';
 $string['role'] = 'Default assigned role';
 $string['sendcoursewelcomemessage'] = 'Send course welcome message';
