@@ -15,3 +15,24 @@ The key features are:
 - enrol into the course by deducting the required credits from the user who enrols (only if enough credits are available)
 
 There's also a companion availability condition which allows teachers to restrict course contents (instead of the course itself). Students need to pay the configured amount of credits to access the activity or resource.
+
+Requirements
+------------
+
+Moodle 5.0 to 5.3 (version 1.3). For Moodle 4.5, use version 1.2.
+
+Setup
+-----
+
+1. Create a custom user profile field of the type "Text input" for the credits. Make it locked
+   ("Is this field locked?": Yes), do not show it on the signup page and do not make it unique,
+   so that users cannot change their own balance. The plugin does not use fields that do not meet
+   this (see Reports > Security checks).
+2. In *Site administration > Plugins > Enrolments > Course credit enrolment*, choose this field
+   in "Profile field mapping".
+3. Optional: to keep separate balances (for example per product or customer), create more such
+   fields and select them in "Profile fields per instance". Teachers can then choose one of them
+   in "Credits profile field" of a course credit enrolment instance (and of a "Course credit
+   payment" restriction). Instances without a choice use the "Profile field mapping".
+4. Assign credits by editing the profile field (manually, by user upload, or with the web service
+   `enrol_credit_credit_users`, whose optional `attribute` names the field by its shortname).
